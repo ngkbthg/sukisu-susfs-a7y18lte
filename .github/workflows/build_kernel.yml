@@ -158,6 +158,7 @@ jobs:
       - name: Thực Hiện Biên Dịch Kernel Nhị Phân
         run: |
           cd $KERNEL_DIR
+          sed -i 's/clock_gettime_return, shift=1/clock_gettime_return shift=1/g' arch/arm64/kernel/vdso/gettimeofday.S
           
           export ANDROID_MAJOR_VERSION=q
           export PATH=$TOOLCHAIN_DIR/bin:$PATH
