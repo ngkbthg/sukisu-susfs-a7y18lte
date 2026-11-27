@@ -26,9 +26,9 @@ jobs:
           git clone --depth=1 -b wip https://github.com/AKSharma87/android_kernel_samsung_a7y18lte.git kernel
           echo "KERNEL_DIR=$GITHUB_WORKSPACE/kernel" >> $GITHUB_ENV
 
-      - name: Tải Toolchain Proton Clang
+      - name: Tải Toolchain AOSP GCC 4.9
         run: |
-          git clone --depth=1 https://github.com/kdrag0n/proton-clang.git toolchain
+          git clone https://android.googlesource.com/platform/prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9 -b android10-gsi --depth=1 toolchain
           echo "TOOLCHAIN_DIR=$GITHUB_WORKSPACE/toolchain" >> $GITHUB_ENV
 
       - name: Tích Hợp Mã Nguồn ReSuKiSU
@@ -126,9 +126,7 @@ jobs:
           export PATH=$TOOLCHAIN_DIR/bin:$PATH
           export ARCH=arm64
           export SUBARCH=arm64
-          export CC=clang
-          export CROSS_COMPILE=aarch64-linux-gnu-
-          export CROSS_COMPILE_ARM32=arm-linux-gnueabi-
+          export CROSS_COMPILE=aarch64-linux-android-
           
           TARGET_DEFCONFIG="exynos7885-a7y18lte_defconfig"
           if [ ! -f "arch/arm64/configs/$TARGET_DEFCONFIG" ]; then
@@ -153,23 +151,19 @@ jobs:
           CONFIG_KSU_SUSFS_HIDE_KSU=y
           EOF
           
-          make CC=clang CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- $TARGET_DEFCONFIG
+          make $TARGET_DEFCONFIG
 
       - name: Thực Hiện Biên Dịch Kernel Nhị Phân
         run: |
           cd $KERNEL_DIR
-          sed -i 's/clock_gettime_return, shift=1/clock_gettime_return shift=1/g' arch/arm64/kernel/vdso/gettimeofday.S
-          sed -i 's/ccflags-y += -Wl,-shared/ccflags-y += -Wl,-shared -fuse-ld=lld/' arch/arm64/kernel/vdso/Makefile
           
           export ANDROID_MAJOR_VERSION=q
           export PATH=$TOOLCHAIN_DIR/bin:$PATH
           export ARCH=arm64
           export SUBARCH=arm64
-          export CC=clang
-          export CROSS_COMPILE=aarch64-linux-gnu-
-          export CROSS_COMPILE_ARM32=arm-linux-gnueabi-
+          export CROSS_COMPILE=aarch64-linux-android-
           
-          make -j$(nproc) CC=clang LD=ld.lld AR=llvm-ar NM=llvm-nm OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi-
+          make -j$(nproc)
 
       - name: Đóng Gói Thành Zip Flashable Bằng AnyKernel3
         run: |
