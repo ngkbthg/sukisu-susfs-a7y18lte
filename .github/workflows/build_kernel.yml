@@ -44,7 +44,74 @@ jobs:
 
           if grep -q "diff --git" susfs.patch || grep -q "--- " susfs.patch; then
             echo "[+] Patch SuSFS hợp lệ. Tiến hành áp dụng..."
-            patch -p1 < susfs.patch
+            patch -p1 --no-backup-if-mismatch < susfs.patch || true
+            python3 - <<'PY'
+          from pathlib import Path
+          import sys
+
+          def insert_once(path_str, anchor, addition, before=False):
+              p = Path(path_str)
+              s = p.read_text()
+              if addition.strip() in s:
+                  return
+              if anchor not in s:
+                  print(f"[-] Anchor not found in {path_str}: {anchor!r}")
+                  sys.exit(1)
+              rep = (addition + anchor) if before else (anchor + addition)
+              p.write_text(s.replace(anchor, rep, 1))
+              print(f"[+] Resolved Samsung hunk in {path_str}")
+
+          insert_once("fs/proc/base.c", "#include <linux/cpufreq_times.h>\n",
+              "#if defined(CONFIG_KSU_SUSFS_SUS_MAP) || defined(CONFIG_KSU_SUSFS_OPEN_REDIRECT)\n"
+              "#include <linux/susfs_def.h>\n"
+              "#endif // #if defined(CONFIG_KSU_SUSFS_SUS_MAP) || defined(CONFIG_KSU_SUSFS_OPEN_REDIRECT)\n")
+
+          insert_once("fs/proc/task_mmu.c", "#include <linux/page_idle.h>\n",
+              "#if defined(CONFIG_KSU_SUSFS_SUS_KSTAT) || defined(CONFIG_KSU_SUSFS_SUS_MAP) || defined(CONFIG_KSU_SUSFS_OPEN_REDIRECT)\n"
+              "#include <linux/susfs_def.h>\n"
+              "#endif // #if defined(CONFIG_KSU_SUSFS_SUS_KSTAT) || defined(CONFIG_KSU_SUSFS_SUS_MAP) || defined(CONFIG_KSU_SUSFS_OPEN_REDIRECT)\n")
+
+          insert_once("fs/namespace.c", "#include <linux/task_work.h>\n",
+              "#ifdef CONFIG_KSU_SUSFS\n#include <linux/susfs_def.h>\n#endif // #ifdef CONFIG_KSU_SUSFS\n")
+
+          insert_once("fs/namespace.c", '#include "internal.h"\n',
+              "\n#ifdef CONFIG_KSU_SUSFS_SUS_MOUNT\n"
+              "extern bool susfs_is_current_ksu_domain(void);\n"
+              "extern struct static_key_true susfs_is_sdcard_android_data_not_decrypted;\n\n"
+              "#define CL_COPY_MNT_NS BIT(25) /* used by copy_mnt_ns() */\n"
+              "#endif // #ifdef CONFIG_KSU_SUSFS_SUS_MOUNT\n")
+
+          insert_once("fs/namespace.c",
+              "#ifdef CONFIG_RKP_NS_PROT\n\tnew = copy_tree(old, old->mnt->mnt_root, copy_flags);",
+              "#ifdef CONFIG_KSU_SUSFS_SUS_MOUNT\n\tcopy_flags |= CL_COPY_MNT_NS;\n#endif\n",
+              before=True)
+
+          insert_once("fs/super.c", "#include <linux/lockdep.h>\n",
+              "#ifdef CONFIG_KSU_SUSFS\n#include <linux/susfs_def.h>\n#include <linux/jump_label.h>\n#endif // #ifdef CONFIG_KSU_SUSFS\n")
+
+          insert_once("fs/super.c", '#include "internal.h"\n',
+              "\n#ifdef CONFIG_KSU_SUSFS_SUS_MOUNT\n"
+              "extern bool susfs_is_current_ksu_domain(void);\n"
+              "extern struct static_key_true susfs_is_sdcard_android_data_not_decrypted;\n"
+              "#endif // #ifdef CONFIG_KSU_SUSFS_SUS_MOUNT\n")
+
+          insert_once("kernel/kallsyms.c", "#include <linux/compiler.h>\n",
+              "#ifdef CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS\n#include <linux/susfs_def.h>\n#endif // #ifdef CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS\n")
+
+          insert_once("security/selinux/avc.c", "\tBUG_ON(tclass >= ARRAY_SIZE(secclass_map));",
+              "#ifdef CONFIG_KSU_SUSFS\nbypass_orig_flow:\n#endif\n",
+              before=True)
+
+          for rej in ["fs/proc/base.c.rej", "fs/proc/task_mmu.c.rej", "fs/namespace.c.rej", "fs/super.c.rej", "kernel/kallsyms.c.rej", "security/selinux/avc.c.rej"]:
+              Path(rej).unlink(missing_ok=True)
+          PY
+            REJ_FILES=$(find . -name "*.rej" 2>/dev/null)
+            if [ -n "$REJ_FILES" ]; then
+              echo "[-] Lỗi: Vẫn còn file .rej chưa xử lý:"
+              echo "$REJ_FILES"
+              exit 1
+            fi
+            echo "[+] Áp dụng patch SuSFS hoàn tất!"
           else
             echo "[-] Lỗi: File patch SuSFS không hợp lệ hoặc đường dẫn URL bị hỏng!"
             cat susfs.patch
