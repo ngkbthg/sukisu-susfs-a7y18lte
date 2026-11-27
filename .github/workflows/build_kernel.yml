@@ -159,6 +159,7 @@ jobs:
         run: |
           cd $KERNEL_DIR
           sed -i 's/clock_gettime_return, shift=1/clock_gettime_return shift=1/g' arch/arm64/kernel/vdso/gettimeofday.S
+          sed -i 's/ccflags-y += -Wl,-shared/ccflags-y += -Wl,-shared -fuse-ld=lld/' arch/arm64/kernel/vdso/Makefile
           
           export ANDROID_MAJOR_VERSION=q
           export PATH=$TOOLCHAIN_DIR/bin:$PATH
@@ -168,7 +169,7 @@ jobs:
           export CROSS_COMPILE=aarch64-linux-gnu-
           export CROSS_COMPILE_ARM32=arm-linux-gnueabi-
           
-          make -j$(nproc) O=out CC=clang CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi-
+          make -j$(nproc) O=out CC=clang LD=ld.lld AR=llvm-ar NM=llvm-nm OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi-
 
       - name: Đóng Gói Thành Zip Flashable Bằng AnyKernel3
         run: |
